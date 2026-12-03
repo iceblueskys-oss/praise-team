@@ -2121,6 +2121,45 @@ try { await pdf.destroy(); } catch {}
 return { images, skipped: total - count };
 };
 
+  // 🌟 [자동 리사이즈] 저장 용량(약 900KB)을 넘으면 악보를 단계적으로 더 작게(가로 폭·화질 ↓) 다시 만든다.
+  // 원본(현재 첨부된 이미지)에서 매번 새로 줄여서 화질이 누적으로 나빠지지 않게 하고, 용량에 들어오는 첫 단계에서 멈춘다.
+const SHEET_BYTES_LIMIT = 900000;
+const resizeDataUrl = (dataUrl: string, maxWidth: number, quality: number): Promise<string> => {
+return new Promise((resolve) => {
+const img = new Image();
+img.onload = () => {
+try {
+const scale = Math.min(1, maxWidth / img.width);
+const canvas = document.createElement('canvas');
+canvas.width = Math.max(1, Math.round(img.width * scale));
+canvas.height = Math.max(1, Math.round(img.height * scale));
+const ctx = canvas.getContext('2d');
+if (!ctx) { resolve(dataUrl); return; }
+ctx.fillStyle = '#FFFFFF';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+resolve(canvas.toDataURL('image/jpeg', quality));
+} catch {
+resolve(dataUrl);
+}
+};
+img.onerror = () => resolve(dataUrl);
+img.src = dataUrl;
+});
+};
+const sheetsBytes = (urls: string[]) => urls.reduce((sum, u) => sum + (u.startsWith('data:') ? u.length : 0), 0);
+const fitSheetsToLimit = async (urls: string[]): Promise<{ urls: string[]; shrunk: boolean }> => {
+if (sheetsBytes(urls) <= SHEET_BYTES_LIMIT) return { urls, shrunk: false };
+const steps: Array<[number, number]> = [[900, 0.6], [800, 0.55], [700, 0.5], [600, 0.45], [500, 0.4]];
+let best = urls;
+for (const [w, q] of steps) {
+const next = await Promise.all(urls.map((u) => (u.startsWith('data:image') ? resizeDataUrl(u, w, q) : Promise.resolve(u))));
+best = next;
+if (sheetsBytes(next) <= SHEET_BYTES_LIMIT) return { urls: next, shrunk: true };
+}
+return { urls: best, shrunk: true };
+};
+
   // 파일 선택 / 붙여넣기(Ctrl+V) / 드래그앤드롭 모두 이 함수로 처리해서 악보 등록 경로를 하나로 통일
 const processAndAddSheetFiles = async (files: FileList | File[]) => {
 const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/') || isPdfFile(f));
@@ -2254,11 +2293,13 @@ attendance: {},
 setSelectedContiId(activeContiId);
 }
 
-const finalSheets = modalSheetUrls.map(formatImageUrl).filter(Boolean);
-      // Firestore 문서 하나는 약 1MB까지만 저장돼서, 악보(이미지) 용량이 너무 크면 저장이 통째로 실패한다. 미리 알려준다.
-const sheetBytes = finalSheets.reduce((sum, u) => sum + (u.startsWith('data:') ? u.length : 0), 0);
-if (sheetBytes > 900000) {
-alert(`악보 용량이 너무 커서 저장할 수 없어요 (약 ${Math.round(sheetBytes / 1024)}KB / 한도 약 900KB).\n페이지 수를 줄이거나 일부 페이지를 삭제한 뒤 다시 저장해주세요.`);
+const rawSheets = modalSheetUrls.map(formatImageUrl).filter(Boolean);
+      // Firestore 문서 하나는 약 1MB까지만 저장돼서 악보 용량이 크면 저장이 통째로 실패한다.
+      // 한도를 넘으면 자동으로 리사이즈하고, 그래도 안 들어가면 그때만 알려준다.
+const { urls: finalSheets } = await fitSheetsToLimit(rawSheets);
+const sheetBytes = sheetsBytes(finalSheets);
+if (sheetBytes > SHEET_BYTES_LIMIT) {
+alert(`악보 용량이 너무 커서 저장할 수 없어요 (최대한 줄여도 약 ${Math.round(sheetBytes / 1024)}KB / 한도 약 900KB).\n페이지 수를 줄이거나 일부 페이지를 삭제한 뒤 다시 저장해주세요.`);
 return;
 }
 const cleanTitle = modalTitle.trim();
