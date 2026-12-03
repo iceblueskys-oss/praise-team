@@ -2063,19 +2063,89 @@ reader.readAsDataURL(file);
 });
 };
 
+  // 🌟 [PDF 악보 지원] pdf.js를 필요할 때만 CDN에서 불러와서(번들 크기 증가 없음),
+  // PDF의 각 페이지를 이미지(JPEG)로 바꿔 기존 이미지 악보와 똑같이 저장한다.
+  // 이렇게 하면 뷰어/필기/페이지 넘김 등 기존 기능을 그대로 쓸 수 있다.
+const PDF_JS_VERSION = '3.11.174';
+const PDF_MAX_PAGES = 12;
+const loadPdfJs = (): Promise<any> => {
+return new Promise((resolve, reject) => {
+const w = window as any;
+if (w.pdfjsLib) {
+resolve(w.pdfjsLib);
+return;
+}
+const script = document.createElement('script');
+script.src = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDF_JS_VERSION}/pdf.min.js`;
+script.onload = () => {
+if (w.pdfjsLib) {
+w.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDF_JS_VERSION}/pdf.worker.min.js`;
+resolve(w.pdfjsLib);
+} else {
+reject(new Error('pdf.js 로드 실패'));
+}
+};
+script.onerror = () => reject(new Error('pdf.js를 불러오지 못했어요. 인터넷 연결을 확인해주세요.'));
+document.head.appendChild(script);
+});
+};
+
+const isPdfFile = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+
+  // PDF 한 개 → 페이지별 JPEG(data URL) 배열 (이미지 악보와 같은 가로 1000px / 품질 0.68)
+const pdfFileToImages = async (file: File): Promise<{ images: string[]; skipped: number }> => {
+const pdfjs = await loadPdfJs();
+const buf = await file.arrayBuffer();
+const pdf = await pdfjs.getDocument({ data: buf }).promise;
+const total: number = pdf.numPages;
+const count = Math.min(total, PDF_MAX_PAGES);
+const images: string[] = [];
+const TARGET_WIDTH = 1000;
+for (let i = 1; i <= count; i++) {
+const page = await pdf.getPage(i);
+const base = page.getViewport({ scale: 1 });
+const scale = TARGET_WIDTH / base.width;
+const viewport = page.getViewport({ scale });
+const canvas = document.createElement('canvas');
+canvas.width = Math.round(viewport.width);
+canvas.height = Math.round(viewport.height);
+const ctx = canvas.getContext('2d');
+if (!ctx) continue;
+ctx.fillStyle = '#FFFFFF';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+await page.render({ canvasContext: ctx, viewport }).promise;
+images.push(canvas.toDataURL('image/jpeg', 0.68));
+page.cleanup();
+}
+try { await pdf.destroy(); } catch {}
+return { images, skipped: total - count };
+};
+
   // 파일 선택 / 붙여넣기(Ctrl+V) / 드래그앤드롭 모두 이 함수로 처리해서 악보 등록 경로를 하나로 통일
 const processAndAddSheetFiles = async (files: FileList | File[]) => {
-const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/'));
+const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/') || isPdfFile(f));
 if (fileArr.length === 0) return;
 
 setIsProcessing(true);
 try {
 const newSheets: string[] = [];
+const notes: string[] = [];
 for (const file of fileArr) {
+if (isPdfFile(file)) {
+try {
+const { images, skipped } = await pdfFileToImages(file);
+newSheets.push(...images);
+if (skipped > 0) notes.push(`${file.name}: 처음 ${PDF_MAX_PAGES}페이지만 등록했어요 (${skipped}페이지 제외)`);
+} catch (pdfErr: any) {
+notes.push(`${file.name}: PDF를 읽지 못했어요 (${pdfErr?.message || '알 수 없는 오류'})`);
+}
+} else {
 const compressed = await compressImageFile(file);
 newSheets.push(compressed);
 }
-setModalSheetUrls((prev) => [...prev, ...newSheets]);
+}
+if (newSheets.length > 0) setModalSheetUrls((prev) => [...prev, ...newSheets]);
+if (notes.length > 0) alert(notes.join('\n'));
 } catch (err: any) {
 alert('파일 처리 오류');
 } finally {
@@ -2185,6 +2255,12 @@ setSelectedContiId(activeContiId);
 }
 
 const finalSheets = modalSheetUrls.map(formatImageUrl).filter(Boolean);
+      // Firestore 문서 하나는 약 1MB까지만 저장돼서, 악보(이미지) 용량이 너무 크면 저장이 통째로 실패한다. 미리 알려준다.
+const sheetBytes = finalSheets.reduce((sum, u) => sum + (u.startsWith('data:') ? u.length : 0), 0);
+if (sheetBytes > 900000) {
+alert(`악보 용량이 너무 커서 저장할 수 없어요 (약 ${Math.round(sheetBytes / 1024)}KB / 한도 약 900KB).\n페이지 수를 줄이거나 일부 페이지를 삭제한 뒤 다시 저장해주세요.`);
+return;
+}
 const cleanTitle = modalTitle.trim();
 const cleanHeader = modalHeaderTag.trim();
 
@@ -4445,17 +4521,17 @@ onDrop={handleSheetDrop}
 className="w-full py-2.5 px-4 bg-[#588B76] hover:bg-[#47705F] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs transition active:scale-98"
 >
 <ImageIcon className="w-4 h-4" />
-<span>악보 사진 / 파일 선택 (PC · 모바일)</span>
+<span>악보 사진 / PDF 선택 (PC · 모바일)</span>
 <input
 type="file"
-accept="image/*"
+accept="image/*,application/pdf,.pdf"
 multiple
 onChange={handleFileChange}
 className="hidden"
 />
 </label>
 <p className="text-[10px] text-[#9E988D] text-center -mt-1">
-구글 검색 결과의 사진을 클릭한 채로 여기로 끌어놓거나(드래그 앤 드롭), 복사한 이미지를 Ctrl+V로 붙여넣어도 바로 등록됩니다.
+PDF는 페이지마다 이미지로 바뀌어 등록돼요 (최대 12페이지). 구글 검색 결과의 사진을 끌어놓거나(드래그 앤 드롭), 복사한 이미지를 Ctrl+V로 붙여넣어도 바로 등록됩니다.
 </p>
 
 {isProcessing && (
