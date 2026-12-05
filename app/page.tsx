@@ -537,6 +537,23 @@ const initialPinchDist = useRef<number | null>(null);
 const initialScaleOnPinch = useRef<number>(1.0);
 const scaleRef = useRef<number>(1.0);
 scaleRef.current = scale;
+const sheetBoxRef = useRef<HTMLDivElement>(null);
+const posRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+const gestureActive = useRef(false);
+if (!gestureActive.current) posRef.current = position;
+
+// 확대된 악보가 화면 밖으로 너무 멀리 밀려나지 않도록 이동 범위를 실제 크기에서 계산합니다.
+const clampPos = (x: number, y: number, s: number) => {
+const el = sheetBoxRef.current;
+if (!el) return { x, y };
+const maxX = Math.max(0, (el.offsetWidth * s - window.innerWidth) / 2) + 60;
+const maxY = Math.max(0, (el.offsetHeight * s - window.innerHeight) / 2) + 80;
+return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
+};
+const paintSheet = (x: number, y: number, sc: number) => {
+const el = sheetBoxRef.current;
+if (el) el.style.transform = `translate3d(${x}px, ${y}px, 0px) scale(${sc})`;
+};
 const lastTapTime = useRef<number>(0);
 
   // 🌟 [추가된 기능 4]: 악보 뷰어 실행 시 화면 꺼짐 방지 (Wake Lock API)
@@ -594,8 +611,12 @@ if (!container || !viewingSongId || viewMode === 'lyrics') return;
 let startDist = 0;
 let startScale = 1.0;
 let lastTap = 0;
-let pendingScale: number | null = null;
 let rafId = 0;
+let pinching = false;
+// 핀치 시작 시점의 기준값: 레이아웃 중심(L), 시작 위치(p0), 손가락 가운데 아래에 있던 악보 지점(u)
+let L = { x: 0, y: 0 };
+let uPt = { x: 0, y: 0 };
+let cur = { x: 0, y: 0, s: 1.0 };
 
 const onGestureStart = (e: any) => e.preventDefault();
 const onGestureChange = (e: any) => e.preventDefault();
@@ -605,10 +626,23 @@ if (isDrawingMode) return;
 
 if (e.touches.length === 2) {
 e.preventDefault();
+const el = sheetBoxRef.current;
+if (!el) return;
 const t1 = e.touches[0];
 const t2 = e.touches[1];
 startDist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
 startScale = scaleRef.current;
+const p0 = posRef.current;
+const rect = el.getBoundingClientRect();
+// 확대/축소는 요소 중심 기준이라, 변환을 뺀 레이아웃 중심을 구합니다.
+L = { x: rect.left + rect.width / 2 - p0.x, y: rect.top + rect.height / 2 - p0.y };
+const mx = (t1.clientX + t2.clientX) / 2;
+const my = (t1.clientY + t2.clientY) / 2;
+// 두 손가락 가운데 아래에 있는 악보 위의 점(확대 전 기준 좌표)
+uPt = { x: (mx - L.x - p0.x) / startScale, y: (my - L.y - p0.y) / startScale };
+cur = { x: p0.x, y: p0.y, s: startScale };
+pinching = true;
+gestureActive.current = true;
 return;
 }
 
@@ -628,30 +662,41 @@ lastTap = now;
 const onTouchMoveNative = (e: TouchEvent) => {
 if (isDrawingMode) return;
 
-if (e.touches.length === 2 && startDist > 0) {
+if (e.touches.length === 2 && startDist > 0 && pinching) {
 e.preventDefault();
 const t1 = e.touches[0];
 const t2 = e.touches[1];
 const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
-const factor = dist / startDist;
-const nextScale = Math.max(0.8, Math.min(3.0, startScale * factor));
-// 프레임당 한 번만 상태를 갱신해서 떨림을 줄입니다.
-pendingScale = nextScale;
+const nextScale = Math.max(0.8, Math.min(3.0, startScale * (dist / startDist)));
+const mx = (t1.clientX + t2.clientX) / 2;
+const my = (t1.clientY + t2.clientY) / 2;
+// 손가락 가운데 아래의 악보 지점이 계속 같은 자리에 있도록 위치를 계산합니다.
+const pos = clampPos(mx - L.x - nextScale * uPt.x, my - L.y - nextScale * uPt.y, nextScale);
+cur = { x: pos.x, y: pos.y, s: nextScale };
+// 핀치 중에는 React 상태를 쓰지 않고, 프레임당 한 번 화면 변환만 직접 바꿉니다. (손을 뗄 때 한 번만 상태에 반영)
 if (!rafId) {
 rafId = requestAnimationFrame(() => {
 rafId = 0;
-if (pendingScale === null) return;
-const v = pendingScale;
-pendingScale = null;
-setScale(v);
-if (v <= 1.0) setPosition({ x: 0, y: 0 });
+paintSheet(cur.x, cur.y, cur.s);
 });
 }
 }
 };
 
 const onTouchEndNative = (e: TouchEvent) => {
-if (e.touches.length < 2) startDist = 0;
+if (e.touches.length < 2) {
+startDist = 0;
+if (pinching) {
+pinching = false;
+if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+const fin = cur.s <= 1.0 ? { x: 0, y: 0 } : { x: cur.x, y: cur.y };
+posRef.current = fin;
+gestureActive.current = false;
+paintSheet(fin.x, fin.y, cur.s);
+setScale(cur.s);
+setPosition(fin);
+}
+}
 };
 
 container.addEventListener('touchstart', onTouchStartNative, { passive: false });
@@ -661,6 +706,7 @@ container.addEventListener('gesturestart', onGestureStart, { passive: false });
 container.addEventListener('gesturechange', onGestureChange, { passive: false });
 
 return () => {
+gestureActive.current = false;
 if (rafId) cancelAnimationFrame(rafId);
 container.removeEventListener('touchstart', onTouchStartNative);
 container.removeEventListener('touchmove', onTouchMoveNative);
@@ -1565,7 +1611,7 @@ touchStartPos.current = { x: touch.clientX, y: touch.clientY, time: now };
 
 if (scale > 1.0) {
 isPanning.current = true;
-startPanPos.current = { x: touch.clientX - position.x, y: touch.clientY - position.y };
+startPanPos.current = { x: touch.clientX - posRef.current.x, y: touch.clientY - posRef.current.y };
 }
 }
 };
@@ -1584,10 +1630,10 @@ return;
 
 if (isPanning.current && scale > 1.0 && e.touches.length === 1 && !isDrawingMode) {
 const touch = e.touches[0];
-const maxLimit = 350 * (scale - 1);
-const newX = Math.max(-maxLimit, Math.min(maxLimit, touch.clientX - startPanPos.current.x));
-const newY = Math.max(-maxLimit * 1.5, Math.min(maxLimit * 1.5, touch.clientY - startPanPos.current.y));
-setPosition({ x: newX, y: newY });
+gestureActive.current = true;
+const pos = clampPos(touch.clientX - startPanPos.current.x, touch.clientY - startPanPos.current.y, scaleRef.current);
+posRef.current = pos;
+paintSheet(pos.x, pos.y, scaleRef.current);
 }
 };
 
@@ -1624,6 +1670,10 @@ handlePrevSong();
 }
 }
 
+if (isPanning.current && gestureActive.current && e.touches.length === 0) {
+gestureActive.current = false;
+setPosition({ ...posRef.current });
+}
 isPanning.current = false;
 touchStartPos.current = null;
 };
@@ -2930,6 +2980,7 @@ className={`px-4 py-2 ${goldAccentBtn} rounded-xl text-xs font-bold shadow-xs tr
 </div>
 ) : (
 <div
+ref={sheetBoxRef}
 className="relative origin-center inline-block max-w-full my-auto"
 style={{
 transform: `translate3d(${position.x}px, ${position.y}px, 0px) scale(${scale})`,
