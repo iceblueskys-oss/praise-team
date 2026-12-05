@@ -535,6 +535,8 @@ const isPanning = useRef(false);
 const startPanPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 const initialPinchDist = useRef<number | null>(null);
 const initialScaleOnPinch = useRef<number>(1.0);
+const scaleRef = useRef<number>(1.0);
+scaleRef.current = scale;
 const lastTapTime = useRef<number>(0);
 
   // 🌟 [추가된 기능 4]: 악보 뷰어 실행 시 화면 꺼짐 방지 (Wake Lock API)
@@ -592,6 +594,8 @@ if (!container || !viewingSongId || viewMode === 'lyrics') return;
 let startDist = 0;
 let startScale = 1.0;
 let lastTap = 0;
+let pendingScale: number | null = null;
+let rafId = 0;
 
 const onGestureStart = (e: any) => e.preventDefault();
 const onGestureChange = (e: any) => e.preventDefault();
@@ -604,7 +608,7 @@ e.preventDefault();
 const t1 = e.touches[0];
 const t2 = e.touches[1];
 startDist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
-startScale = scale;
+startScale = scaleRef.current;
 return;
 }
 
@@ -630,9 +634,19 @@ const t1 = e.touches[0];
 const t2 = e.touches[1];
 const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
 const factor = dist / startDist;
-const nextScale = Math.max(0.8, Math.min(3.5, startScale * factor));
-setScale(nextScale);
-if (nextScale <= 1.0) setPosition({ x: 0, y: 0 });
+const nextScale = Math.max(0.8, Math.min(3.0, startScale * factor));
+// 프레임당 한 번만 상태를 갱신해서 떨림을 줄입니다.
+pendingScale = nextScale;
+if (!rafId) {
+rafId = requestAnimationFrame(() => {
+rafId = 0;
+if (pendingScale === null) return;
+const v = pendingScale;
+pendingScale = null;
+setScale(v);
+if (v <= 1.0) setPosition({ x: 0, y: 0 });
+});
+}
 }
 };
 
@@ -647,13 +661,14 @@ container.addEventListener('gesturestart', onGestureStart, { passive: false });
 container.addEventListener('gesturechange', onGestureChange, { passive: false });
 
 return () => {
+if (rafId) cancelAnimationFrame(rafId);
 container.removeEventListener('touchstart', onTouchStartNative);
 container.removeEventListener('touchmove', onTouchMoveNative);
 container.removeEventListener('touchend', onTouchEndNative);
 container.removeEventListener('gesturestart', onGestureStart);
 container.removeEventListener('gesturechange', onGestureChange);
 };
-}, [viewingSongId, viewMode, isDrawingMode, scale]);
+}, [viewingSongId, viewMode, isDrawingMode]);
 
 const handleToggleLyricsExpand = (songId: string) => {
 setExpandedLyricsSongId((prev) => (prev === songId ? null : songId));
@@ -1562,10 +1577,8 @@ if (e.touches.length === 2 && initialPinchDist.current) {
 const dx = e.touches[0].clientX - e.touches[1].clientX;
 const dy = e.touches[0].clientY - e.touches[1].clientY;
 const currentDist = Math.hypot(dx, dy);
-const ratio = currentDist / initialPinchDist.current;
-const newScale = Math.max(0.8, Math.min(3.0, initialScaleOnPinch.current * ratio));
-setScale(newScale);
-if (newScale <= 1.0) setPosition({ x: 0, y: 0 });
+// 핀치 배율은 위의 네이티브 핸들러 한 곳에서만 계산합니다. (두 핸들러가 서로 값을 덮어써서 떨리던 문제)
+void currentDist;
 return;
 }
 
@@ -2917,10 +2930,11 @@ className={`px-4 py-2 ${goldAccentBtn} rounded-xl text-xs font-bold shadow-xs tr
 </div>
 ) : (
 <div
-className="relative origin-center inline-block max-w-full my-auto transition-transform duration-75"
+className="relative origin-center inline-block max-w-full my-auto"
 style={{
 transform: `translate3d(${position.x}px, ${position.y}px, 0px) scale(${scale})`,
 cursor: scale > 1.05 ? 'grab' : 'default',
+willChange: 'transform',
 }}
 >
 {/* eslint-disable-next-line @next/next/no-img-element */}
