@@ -342,6 +342,20 @@ const [selectedContiId, setSelectedContiId] = useState<string>('');
 const [isReordering, setIsReordering] = useState(false);
 
 const [viewLevel, setViewLevel] = useState<'home' | 'detail'>('home');
+// 🌟 아이패드(가로 700px 이상): 왼쪽 콘티 목록 + 오른쪽 상세를 나란히 보여주는 분할 화면
+const [isWide, setIsWide] = useState(false);
+useEffect(() => {
+  if (typeof window === 'undefined' || !window.matchMedia) return;
+  const mq = window.matchMedia('(min-width: 700px)');
+  const update = () => setIsWide(mq.matches);
+  update();
+  if (mq.addEventListener) mq.addEventListener('change', update);
+  else mq.addListener(update);
+  return () => {
+    if (mq.removeEventListener) mq.removeEventListener('change', update);
+    else mq.removeListener(update);
+  };
+}, []);
 const [activeTab, setActiveTab] = useState<'conti' | 'library'>('conti');
 const [showPastContis, setShowPastContis] = useState(false);
 
@@ -3156,7 +3170,7 @@ const googleSearchSheetUrl = `https://www.google.com/search?tbm=isch&q=${encodeU
 // 클릭이 안 되는 문제가 있었음. 좌우/상단은 shorthand로, 하단만 별도 pb-*로 분리해서 절대 덮어써지지 않게 함.
 return (
 <div className={`min-h-[100dvh] transition-colors duration-200 pt-[max(env(safe-area-inset-top),20px)] px-4 sm:px-6 pb-36 sm:pb-40 w-full max-w-[100vw] overflow-x-hidden ${bgClass}`}>
-<div className="max-w-xl mx-auto space-y-4 w-full">
+<div className={`mx-auto space-y-4 w-full ${isWide ? (activeTab === 'conti' ? 'max-w-6xl' : 'max-w-3xl') : 'max-w-xl'}`}>
         
 <header className="flex items-center justify-between gap-2 px-1 pt-1">
 <div className="flex items-center gap-3">
@@ -3180,14 +3194,14 @@ target.src = '/apple-touch-icon.png?v=3';
 <div className="flex items-center gap-2">
 <button
 onClick={handleOpenAddContiModal}
-className={`flex items-center gap-1.5 px-3.5 py-2 ${goldAccentBtn} rounded-2xl text-xs font-bold shadow-sm transition active:scale-95`}
+className={`flex items-center gap-1.5 px-4 min-h-[44px] ${goldAccentBtn} rounded-2xl text-xs font-bold shadow-sm transition active:scale-95`}
 >
 <FolderPlus className="w-4 h-4" />
 <span>새 콘티</span>
 </button>
 <button
 onClick={() => setIsSettingsModalOpen(true)}
-className={`p-2 rounded-2xl border transition active:scale-95 ${subCardBg}`}
+className={`w-11 h-11 flex items-center justify-center rounded-2xl border transition active:scale-95 ${subCardBg}`}
 title="설정 및 관리"
 >
 <SlidersHorizontal className="w-4 h-4" />
@@ -3195,8 +3209,10 @@ title="설정 및 관리"
 </div>
 </header>
 
-{activeTab === 'conti' && viewLevel === 'home' && (
-<div className="space-y-4">
+{activeTab === 'conti' && (
+<div className={isWide ? 'grid grid-cols-[minmax(300px,360px)_minmax(0,1fr)] gap-5 items-start' : ''}>
+{(viewLevel === 'home' || isWide) && (
+<div className={`space-y-4 ${isWide ? 'max-h-[calc(100dvh-9.5rem)] overflow-y-auto pr-1 pb-2' : ''}`}>
 <div className={`rounded-3xl border p-4 space-y-3 ${cardBgClass}`}>
 <div
 role="button"
@@ -3300,7 +3316,7 @@ onClick={() => {
 setSelectedContiId(c.id);
 setViewLevel('detail');
 }}
-className={`p-4 rounded-3xl border transition active:scale-[0.99] cursor-pointer hover:border-[#B89C70]/60 flex items-center justify-between gap-3 ${cardBgClass}`}
+className={`p-4 rounded-3xl border transition active:scale-[0.99] cursor-pointer hover:border-[#B89C70]/60 flex items-center justify-between gap-3 ${cardBgClass} ${isWide && currentConti?.id === c.id ? 'ring-2 ring-[#B89C70]/70 border-[#B89C70]/60' : ''}`}
 >
 <div className="min-w-0 flex-1 space-y-1">
 <div className="flex items-center gap-2 flex-wrap">
@@ -3397,12 +3413,12 @@ className={`p-3.5 rounded-2xl border transition active:scale-[0.99] cursor-point
 )}
 
         {/* 콘티 상세 곡 목록 */}
-{activeTab === 'conti' && viewLevel === 'detail' && currentConti && (
-<div className="space-y-3.5">
+{(viewLevel === 'detail' || isWide) && currentConti && (
+<div className="space-y-3.5 min-w-0">
 <div className="flex items-center justify-between px-1 flex-wrap gap-2">
 <button
 onClick={() => setViewLevel('home')}
-className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-2xl text-xs font-bold transition active:scale-95 ${subCardBg}`}
+className={`${isWide ? 'hidden ' : ''}flex items-center gap-1.5 px-3.5 py-2 border rounded-2xl text-xs font-bold transition active:scale-95 ${subCardBg}`}
 >
 <ChevronLeft className="w-4 h-4" />
 <span>목록으로</span>
@@ -3773,6 +3789,8 @@ className={`font-normal leading-relaxed p-4 rounded-2xl border max-h-80 overflow
 })
 )}
 </div>
+</div>
+)}
 </div>
 )}
 
