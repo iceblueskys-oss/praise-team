@@ -46,6 +46,7 @@ ClipboardPaste,
 Image as ImageIcon,
 History,
 ChevronDown,
+MoreHorizontal,
 ChevronUp,
 AlertCircle,
 AlertTriangle,
@@ -336,10 +337,15 @@ export default function Home() {
 const [mounted, setMounted] = useState(false);
 const [theme, setTheme] = useState<'dark' | 'light'>('light');
 const [contis, setContis] = useState<Conti[]>([]);
+const [contisLoaded, setContisLoaded] = useState(false);
+const [loadSlow, setLoadSlow] = useState(false);
   const [allSongs, setAllSongs] = useState<SongItem[]>([]);
 const [librarySongs, setLibrarySongs] = useState<LibrarySong[]>([]);
 const [selectedContiId, setSelectedContiId] = useState<string>('');
 const [isReordering, setIsReordering] = useState(false);
+const [songMenuId, setSongMenuId] = useState<string | null>(null);
+const [showContiMore, setShowContiMore] = useState(false);
+const [showViewerMore, setShowViewerMore] = useState(false);
 
 const [viewLevel, setViewLevel] = useState<'home' | 'detail'>('home');
 // 🌟 아이패드(가로 700px 이상): 왼쪽 콘티 목록 + 오른쪽 상세를 나란히 보여주는 분할 화면
@@ -1413,6 +1419,8 @@ let unsubContis = () => {};
     let unsubLib = () => {};
 let unsubSingers = () => {};
 let unsubTags = () => {};
+// 5초가 지나도 첫 데이터가 안 오면 '연결이 느리다'고 알려 줍니다.
+const slowTimer = setTimeout(() => setLoadSlow(true), 5000);
 
 try {
 const qContis = query(collection(db, 'contis_v2'), orderBy('date', 'desc'));
@@ -1431,12 +1439,16 @@ attendance: data?.attendance && typeof data.attendance === 'object' ? data.atten
 });
 });
 setContis(list);
+setContisLoaded(true);
 if (list.length > 0) {
 setSelectedContiId((prev) => {
 if (prev && list.some((c) => c.id === prev)) return prev;
 return list[0].id;
 });
 }
+}, (err) => {
+console.error('콘티 불러오기 오류:', err);
+setLoadSlow(true);
 });
 
       const qSongs = query(collection(db, 'songs_v2'), orderBy('order', 'asc'));
@@ -1517,6 +1529,7 @@ console.error('Firebase 로드 실패:', err);
 }
 
 return () => {
+clearTimeout(slowTimer);
 unsubContis();
       unsubSongs();
       unsubLib();
@@ -2709,74 +2722,23 @@ title="목록으로 나가기"
 >
 <ChevronLeft className="w-5 h-5" />
 </button>
-
-{viewingSong.key && (
-<span className={`px-2 py-1 text-xs font-bold rounded-lg border shadow-xs ${
-                 isDark
-                   ? 'bg-[#3A3022] border-[#735A33]/60 text-[#E5C492]'
-                   : 'bg-[#F4ECE1] border-[#DEC8A2] text-[#8C6D3E]'
-               }`}>
-{viewingSong.key} Key
-</span>
-)}
-
-{viewingSong.bpm && (
-<span className={`text-xs font-semibold hidden md:inline-flex px-1.5 py-0.5 rounded-md border ${
-                 isDark ? 'bg-[#2A2724] border-[#3D3833] text-neutral-300' : 'bg-white border-[#E2DDD2] text-[#7F7B74]'
-               }`}>
-♩ {viewingSong.bpm}
-</span>
-)}
 </div>
 
 <div className="min-w-0 flex-1 px-2 text-center flex flex-col items-center justify-center">
-<div className="flex items-center justify-center gap-1.5 max-w-full">
-{currentSongs.length > 0 && currentSongIndex !== -1 && (
-<span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
-                   isDark ? 'bg-[#2A2724] border-[#3D3833] text-neutral-400' : 'bg-[#EFECE4] border-[#DDD7CB] text-[#7F7B74]'
-                 }`}>
-{currentSongIndex + 1}/{currentSongs.length}
-</span>
-)}
-<h2 className={`font-bold text-sm sm:text-base truncate ${textTitleClass}`}>
+<h2 className={`font-bold text-base truncate max-w-full ${textTitleClass}`}>
 {viewingSong.title}
 </h2>
-</div>
-
-{viewingSong.comment && (
-<p className={`text-[11px] sm:text-xs font-semibold truncate max-w-sm mt-0.5 flex items-center gap-1 ${goldAccentText}`}>
-<MessageSquare className="w-3 h-3 shrink-0" />
-<span className="truncate">{viewingSong.comment}</span>
+<p className={`text-[11px] font-semibold truncate max-w-full mt-0.5 ${textSubClass}`}>
+{[
+  currentSongs.length > 0 && currentSongIndex !== -1 ? `${currentSongIndex + 1}/${currentSongs.length}` : '',
+  viewingSong.key ? `${viewingSong.key} Key` : '',
+  viewingSong.bpm ? `♩${viewingSong.bpm}` : '',
+  viewingSong.comment || '',
+].filter(Boolean).join(' · ')}
 </p>
-)}
 </div>
 
-<div className="flex items-center gap-1.5 shrink-0">
-{viewingSong.youtubeUrl && (
-<button
-onClick={() => handleOpenPipPlayer(viewingSong.youtubeUrl, viewingSong.title)}
-className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 border shadow-xs bg-[#FBEBE7] dark:bg-[#471E1E]/60 border-[#F5C7BD] dark:border-[#783636]/60 text-[#D96A4E] dark:text-[#E5A1A1] hover:bg-[#F7DDD7]"
-title="유튜브 미니플레이어 재생"
->
-<Youtube className="w-4 h-4 text-[#D96A4E]" />
-<span className="hidden sm:inline">영상</span>
-</button>
-)}
-
-<button
-onClick={() => setViewMode(viewMode === 'sheet' ? 'lyrics' : 'sheet')}
-className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 border shadow-xs ${
-                 viewMode === 'lyrics'
-                   ? 'bg-[#8E7DBE] border-[#8E7DBE] text-white'
-                   : isDark
-                   ? 'bg-[#322345] border-[#584175]/60 text-[#C5B3DC] hover:bg-[#3D2C54]'
-                   : 'bg-[#F2EDF6] border-[#DDD2E8] text-[#6F5B8B] hover:bg-[#E8DFF0]'
-               }`}
->
-{viewMode === 'sheet' ? <BookOpen className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
-<span className="hidden xs:inline">{viewMode === 'sheet' ? '가사' : '악보'}</span>
-</button>
-
+<div className="flex items-center gap-1.5 shrink-0 relative">
 {viewMode === 'sheet' && currentSheetUrl && (
 <button
 onClick={() => {
@@ -2786,23 +2748,55 @@ setScale(1.0);
 setPosition({ x: 0, y: 0 });
 }
 }}
-className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 border shadow-xs ${
-                   isDrawingMode
-                     ? 'bg-[#B89C70] border-[#9C7E52] text-white shadow-[#B89C70]/20 shadow-sm'
-                     : isDark
-                     ? 'bg-[#2F2C29] border-[#443F38] text-neutral-200 hover:text-white'
-                     : 'bg-white border-[#E2DDD2] text-[#4A4641] hover:bg-[#F0EDE5]'
-                 }`}
+className={`flex items-center gap-1 px-3 min-h-[36px] rounded-xl text-xs font-bold transition active:scale-95 border shadow-xs ${
+                    isDrawingMode
+                      ? 'bg-[#B89C70] border-[#9C7E52] text-white shadow-[#B89C70]/20 shadow-sm'
+                      : isDark
+                      ? 'bg-[#2F2C29] border-[#443F38] text-neutral-200 hover:text-white'
+                      : 'bg-white border-[#E2DDD2] text-[#4A4641] hover:bg-[#F0EDE5]'
+                  }`}
 >
 <PenTool className="w-3.5 h-3.5" />
-<span className="hidden xs:inline">{isDrawingMode ? '완료' : '필기'}</span>
+<span>{isDrawingMode ? '완료' : '필기'}</span>
 </button>
 )}
 
+<button
+onClick={() => setShowViewerMore((v) => !v)}
+className={`w-9 h-9 flex items-center justify-center rounded-xl border transition active:scale-95 ${
+                  isDark ? 'bg-[#2F2C29] border-[#443F38] text-neutral-200' : 'bg-white border-[#E2DDD2] text-[#4A4641]'
+                }`}
+title="더보기"
+>
+<MoreHorizontal className="w-5 h-5" />
+</button>
+
+{showViewerMore && (
+<>
+<div className="fixed inset-0 z-40" onClick={() => setShowViewerMore(false)} />
+<div className={`absolute right-0 top-full mt-2 z-50 w-56 p-1.5 rounded-2xl border shadow-lg ${
+                    isDark ? 'bg-[#242220] border-[#38342F] text-[#EDEAE1]' : 'bg-white border-[#E2DDD2] text-[#2C2A28]'
+                  }`}>
+<button
+onClick={() => { setViewMode(viewMode === 'sheet' ? 'lyrics' : 'sheet'); setShowViewerMore(false); }}
+className="w-full flex items-center gap-2 px-3 min-h-[44px] rounded-xl text-sm font-bold text-left transition active:scale-[0.98]"
+>
+{viewMode === 'sheet' ? <BookOpen className="w-4 h-4 text-[#8E7DBE]" /> : <FileText className="w-4 h-4 text-[#8E7DBE]" />}
+<span>{viewMode === 'sheet' ? '가사 보기' : '악보 보기'}</span>
+</button>
+{viewingSong.youtubeUrl && (
+<button
+onClick={() => { setShowViewerMore(false); handleOpenPipPlayer(viewingSong.youtubeUrl, viewingSong.title); }}
+className="w-full flex items-center gap-2 px-3 min-h-[44px] rounded-xl text-sm font-bold text-left transition active:scale-[0.98]"
+>
+<Youtube className="w-4 h-4 text-[#D96A4E]" />
+<span>영상 재생</span>
+</button>
+)}
 {viewMode === 'sheet' && (
-<div className={`flex items-center rounded-xl p-0.5 border ${
-                 isDark ? 'bg-[#2A2724] border-[#3D3833]' : 'bg-white border-[#E2DDD2]'
-               }`}>
+<div className="flex items-center justify-between px-3 min-h-[44px]">
+<span className="text-sm font-bold">확대</span>
+<div className="flex items-center gap-1">
 <button
 onClick={() => {
 setScale((s) => {
@@ -2811,33 +2805,31 @@ if (next <= 1.0) setPosition({ x: 0, y: 0 });
 return next;
 });
 }}
-className={`w-7 h-7 flex items-center justify-center text-xs font-bold transition ${
-                     isDark ? 'text-neutral-300 hover:text-white' : 'text-[#4A4641] hover:text-black'
-                   }`}
+className={`w-9 h-9 rounded-xl border text-base font-bold ${subCardBg}`}
 >
 -
 </button>
-{scale > 1.05 && (
 <button
 onClick={() => {
 setScale(1.0);
 setPosition({ x: 0, y: 0 });
 }}
-className="px-1.5 h-7 flex items-center justify-center text-[10px] font-bold text-[#9C7E52] hover:underline"
+className="px-2 h-9 text-xs font-bold text-[#9C7E52]"
 title="100% 원본 비율로 복귀"
 >
-100%
+{Math.round(scale * 100)}%
 </button>
-)}
 <button
 onClick={() => setScale((s) => Math.min(s + 0.2, 3.0))}
-className={`w-7 h-7 flex items-center justify-center text-xs font-bold transition ${
-                     isDark ? 'text-neutral-300 hover:text-white' : 'text-[#4A4641] hover:text-black'
-                   }`}
+className={`w-9 h-9 rounded-xl border text-base font-bold ${subCardBg}`}
 >
 +
 </button>
 </div>
+</div>
+)}
+</div>
+</>
 )}
 </div>
 
@@ -3265,28 +3257,6 @@ className={`text-xs font-bold ${goldAccentText} hover:underline`}
 </div>
 </div>
 
-{currentConti && (
-<div className={`border-t pt-3 flex items-center justify-between gap-2 flex-wrap ${isDark ? 'border-[#38342F]' : 'border-[#E8E3D8]'}`}>
-<div className="flex items-center gap-1.5 text-xs font-bold">
-<span className={`px-2.5 py-1 rounded-xl flex items-center gap-1 ${isDark ? 'bg-[#1C3626]/60 text-[#9ACDB0]' : 'bg-[#ECF3ED] text-[#446F54]'}`}>
-<CheckCircle2 className="w-3.5 h-3.5" /> 참석 {yesCount}
-</span>
-<span className={`px-2.5 py-1 rounded-xl flex items-center gap-1 ${isDark ? 'bg-[#471E1E]/60 text-[#E5A1A1]' : 'bg-[#F8EAE8] text-[#9E4E4E]'}`}>
-<XCircle className="w-3.5 h-3.5" /> 불참 {noCount}
-</span>
-<span className={`px-2.5 py-1 rounded-xl flex items-center gap-1 ${isDark ? 'bg-[#42331E]/60 text-[#E5C492]' : 'bg-[#F4ECE1] text-[#8C6D3E]'}`}>
-<HelpCircle className="w-3.5 h-3.5" /> 미정 {maybeCount}
-</span>
-</div>
-
-<button
-onClick={() => setIsAttendanceModalOpen(true)}
-className={`px-3 py-1.5 ${goldAccentBtn} rounded-xl text-xs font-bold shadow-xs transition active:scale-95`}
->
-출석 체크
-</button>
-</div>
-)}
 </div>
 
 <div className="space-y-2.5">
@@ -3295,28 +3265,34 @@ className={`px-3 py-1.5 ${goldAccentBtn} rounded-xl text-xs font-bold shadow-xs 
 <Calendar className="w-4 h-4 text-[#B89C70]" />
 다가오는 예배 일정
 </h2>
-<span className={`text-xs font-bold px-2.5 py-0.5 rounded-lg ${isDark ? 'bg-[#42331E]/60 text-[#E5C492]' : 'bg-[#F4ECE1] text-[#8C6D3E]'}`}>
-{upcomingContis.length}개 예정
+<span className={`text-xs font-semibold ${textSubClass}`}>
+{contisLoaded ? `${upcomingContis.length}개 예정` : '불러오는 중'}
 </span>
 </div>
 
-{upcomingContis.length === 0 ? (
+{!contisLoaded ? (
+<div className={`text-center py-10 border rounded-3xl text-sm px-4 ${cardBgClass} ${textSubClass}`}>
+<span className="pt-spinner inline-block align-middle mr-2" style={{ borderColor: 'rgba(184,156,112,0.35)', borderTopColor: '#B89C70' }} />
+{loadSlow ? '연결이 느려요. 데이터를 계속 불러오는 중입니다… (계속 안 되면 앱을 완전히 닫고 다시 열어 주세요)' : '콘티를 불러오는 중입니다…'}
+</div>
+) : upcomingContis.length === 0 ? (
 <div className={`text-center py-10 border rounded-3xl text-sm px-4 ${cardBgClass} ${textSubClass}`}>
 예정된 예배 일정이 없습니다. 상단 <span className="text-[#A88B58] font-bold">[+ 새 콘티]</span>를 눌러 다가올 예배를 등록해보세요.
 </div>
 ) : (
-upcomingContis.map((c) => {
+upcomingContis.map((c, ci) => {
                   const songCount = allSongs.filter((s) => s.contiId === c.id).length;
                   const singers = c.assignedSingers || [];
 
 return (
 <div
 key={c.id}
+style={{ animationDelay: `${Math.min(ci, 8) * 50}ms` }}
 onClick={() => {
 setSelectedContiId(c.id);
 setViewLevel('detail');
 }}
-className={`p-4 rounded-3xl border transition active:scale-[0.99] cursor-pointer hover:border-[#B89C70]/60 flex items-center justify-between gap-3 ${cardBgClass} ${isWide && currentConti?.id === c.id ? 'ring-2 ring-[#B89C70]/70 border-[#B89C70]/60' : ''}`}
+className={`pt-rise p-4 rounded-3xl border transition active:scale-[0.99] cursor-pointer hover:border-[#B89C70]/60 flex items-center justify-between gap-3 ${cardBgClass} ${isWide && currentConti?.id === c.id ? 'ring-2 ring-[#B89C70]/70 border-[#B89C70]/60' : ''}`}
 >
 <div className="min-w-0 flex-1 space-y-1">
 <div className="flex items-center gap-2 flex-wrap">
@@ -3340,10 +3316,7 @@ className={`p-4 rounded-3xl border transition active:scale-[0.99] cursor-pointer
 )}
 </div>
 
-<div className={`flex items-center gap-1 ${goldAccentText} font-bold text-xs shrink-0 pl-2`}>
-<span>콘티 보기</span>
-<ArrowRight className="w-4 h-4" />
-</div>
+<ChevronRight className={`w-5 h-5 shrink-0 ${textSubClass}`} />
 </div>
 );
 })
@@ -3424,18 +3397,7 @@ className={`${isWide ? 'hidden ' : ''}flex items-center gap-1.5 px-3.5 py-2 bord
 <span>목록으로</span>
 </button>
 
-<div className="flex items-center gap-2">
-<button
-onClick={() => setIsBatchImportModalOpen(true)}
-className={`flex items-center gap-1 px-3 py-1.5 border rounded-2xl text-xs font-bold transition active:scale-95 shadow-xs ${
-                   isDark ? 'bg-[#3A3022] border-[#735A33] text-[#E5C492]' : 'bg-[#F4ECE1] border-[#DEC8A2] text-[#8C6D3E]'
-                 }`}
-                  title="에버노트 텍스트 붙여넣기로 일괄 생성 및 보관소 자동 매칭"
->
-<FileSpreadsheet className="w-3.5 h-3.5" />
-<span>에버노트 일괄등록</span>
-</button>
-
+<div className="flex items-center gap-2 relative">
               <button
                 onClick={() => setIsBatchSearchModalOpen(true)}
                 className={`flex items-center gap-1 px-3 py-1.5 border rounded-2xl text-xs font-bold transition active:scale-95 shadow-xs ${
@@ -3449,11 +3411,31 @@ className={`flex items-center gap-1 px-3 py-1.5 border rounded-2xl text-xs font-
 
 <button
 onClick={() => { setEditOpenedFromBatchSearch(false); handleOpenModal(); }}
-className={`flex items-center gap-1 px-3.5 py-1.5 ${goldAccentBtn} rounded-2xl text-xs font-bold shadow-xs transition active:scale-95`}
+className={`flex items-center gap-1 px-3.5 min-h-[36px] ${goldAccentBtn} rounded-2xl text-xs font-bold shadow-xs transition active:scale-95`}
 >
 <Plus className="w-3.5 h-3.5" />
 <span>곡 추가</span>
 </button>
+
+<button
+onClick={() => setShowContiMore((v) => !v)}
+className={`w-9 h-9 flex items-center justify-center rounded-2xl border transition active:scale-95 ${subCardBg}`}
+title="더보기"
+>
+<MoreHorizontal className="w-4 h-4" />
+</button>
+{showContiMore && <div className="fixed inset-0 z-20" onClick={() => setShowContiMore(false)} />}
+{showContiMore && (
+<div className={`absolute right-0 top-full mt-2 z-30 w-56 p-1.5 rounded-2xl border shadow-lg ${cardBgClass}`}>
+<button
+onClick={() => { setShowContiMore(false); setIsBatchImportModalOpen(true); }}
+className={`w-full flex items-center gap-2 px-3 min-h-[44px] rounded-xl text-sm font-bold text-left transition active:scale-[0.98] ${textTitleClass}`}
+>
+<FileSpreadsheet className="w-4 h-4 text-[#B89C70]" />
+<span>에버노트 일괄등록</span>
+</button>
+</div>
+)}
 </div>
 </div>
 
@@ -3514,7 +3496,7 @@ className={`px-2.5 py-0.5 rounded-lg font-bold text-xs flex items-center gap-1 $
 <div className="space-y-2.5 relative select-none w-full">
 {currentSongs.length === 0 ? (
 <div className={`text-center py-12 border rounded-3xl text-sm px-4 ${cardBgClass} ${textSubClass}`}>
-등록된 찬양 곡이 없습니다. 상단 <span className="text-[#A88B58] font-bold">[에버노트 일괄등록]</span>을 눌러 콘티를 바로 붙여넣어 보세요.
+등록된 찬양 곡이 없습니다. 상단 <span className="text-[#A88B58] font-bold">[곡 추가]</span> 또는 <span className="text-[#A88B58] font-bold">⋯ 메뉴의 에버노트 일괄등록</span>으로 곡을 넣어 보세요.
 </div>
 ) : (
 currentSongs.map((song, idx) => {
@@ -3525,7 +3507,7 @@ const tagStyle = getTagStyle(song.headerTag);
 const tagGradient = TAG_CHIP_GRADIENTS[(tagStyle as any)?.colorKey] || TAG_CHIP_GRADIENTS.amber;
 
 return (
-<div key={song.id} data-song-index={idx} className="relative flex flex-col w-full">
+<div key={song.id} data-song-index={idx} style={{ animationDelay: `${Math.min(idx, 8) * 50}ms` }} className="pt-rise relative flex flex-col w-full">
 {isDropTarget && !isBeingDragged && (
 <div className="absolute -top-1 inset-x-0 h-1 bg-[#B89C70] rounded-full z-10 animate-pulse" />
 )}
@@ -3539,7 +3521,7 @@ className={`flex flex-col border transition-all duration-150 overflow-hidden w-f
                            : premiumRowCardClass
                        }`}
 >
-<div className="flex flex-col w-full p-3.5 sm:p-4 gap-2.5">
+<div className="flex flex-col w-full p-3 sm:p-3.5 gap-2">
 <div className="flex items-start justify-between gap-2.5">
 <div
 onClick={() => {
@@ -3579,7 +3561,7 @@ style={{ backgroundImage: `linear-gradient(155deg, ${tagGradient[0]}, ${tagGradi
 )}
 
 <h3 className={`text-base sm:text-lg font-bold leading-snug break-words transition group-hover:text-[#A88B58] ${textTitleClass}`}>
-{song.title}
+<span className="text-[#B89C70] text-sm font-bold mr-1.5 tabular-nums">{idx + 1}</span>{song.title}
 </h3>
 
 <div className="flex items-center gap-1.5 flex-wrap">
@@ -3625,77 +3607,63 @@ title="유튜브 미니플레이어 재생"
 <Youtube className="w-4 h-4 text-[#D96A4E]" />
 </button>
 )}
+{!isReordering && (
+<button
+onClick={(e) => { e.stopPropagation(); setSongMenuId((prev) => (prev === song.id ? null : song.id)); }}
+className={`w-9 h-9 -mr-1 flex items-center justify-center rounded-full transition active:scale-95 shrink-0 ${songMenuId === song.id ? 'bg-[#B89C70]/20 text-[#8C6D3E]' : textSubClass}`}
+title="더보기"
+>
+<MoreHorizontal className="w-5 h-5" />
+</button>
+)}
 </div>
 
-<div className={`flex items-center justify-between pt-2.5 border-t border-dashed ${isDark ? 'border-[#38342F]' : 'border-[#E8E3D8]'}`}>
-<span className={`text-[11px] font-semibold ${textSubClass}`}>{idx + 1}번째 곡</span>
-
+{(isReordering || songMenuId === song.id) && (
+<div className={`flex items-center justify-end gap-1.5 pt-2 border-t border-dashed ${isDark ? 'border-[#38342F]' : 'border-[#E8E3D8]'}`}>
 {isReordering ? (
-<div className="flex items-center gap-1">
+<>
 <button
 onClick={() => executeReorder(idx, idx - 1)}
 disabled={idx === 0}
-className={`px-2.5 py-1 rounded-xl border text-xs font-bold disabled:opacity-20 ${subCardBg}`}
+className={`px-3 min-h-[36px] rounded-xl border text-xs font-bold disabled:opacity-20 ${subCardBg}`}
 >
 위로
 </button>
 <button
 onClick={() => executeReorder(idx, idx + 1)}
 disabled={idx === currentSongs.length - 1}
-className={`px-2.5 py-1 rounded-xl border text-xs font-bold disabled:opacity-20 ${subCardBg}`}
+className={`px-3 min-h-[36px] rounded-xl border text-xs font-bold disabled:opacity-20 ${subCardBg}`}
 >
 아래로
 </button>
-</div>
+</>
 ) : (
-<div className={`flex items-center gap-0.5 p-1 rounded-full border ${
-                                   isDark
-                                     ? 'bg-gradient-to-br from-[#2A2724] to-[#332D24] border-[#4A3D22]/40 shadow-[0_3px_10px_-5px_rgba(0,0,0,0.5)]'
-                                     : 'bg-gradient-to-br from-white to-[#FBF5E9] border-[#B89C70]/25 shadow-[0_3px_10px_-5px_rgba(139,111,71,0.35)]'
-                                 }`}>
+<>
 <button
 onClick={() => handleToggleLyricsExpand(song.id)}
-className={`p-1.5 rounded-full transition active:scale-95 flex items-center justify-center ${
-                                   isLyricsExpanded
-                                     ? 'text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]'
-                                     : isDark
-                                     ? 'text-[#C5B3DC] hover:bg-white/5'
-                                     : 'text-[#6F5B8B] hover:bg-black/5'
-                                 }`}
-style={isLyricsExpanded ? { backgroundImage: 'linear-gradient(155deg,#D9BE8C,#B89C70)' } : undefined}
-title={isLyricsExpanded ? '가사 접기' : '가사 펼치기'}
+className={`flex items-center gap-1 px-3 min-h-[36px] rounded-xl border text-xs font-bold transition active:scale-95 ${isLyricsExpanded ? 'bg-[#B89C70] border-[#B89C70] text-white' : subCardBg}`}
 >
-<BookOpen className="w-4 h-4" />
+<BookOpen className="w-3.5 h-3.5" />
+<span>{isLyricsExpanded ? '가사 접기' : '가사'}</span>
 </button>
-
-<span className={`w-px h-4 mx-0.5 ${isDark ? 'bg-[#4A3D22]/50' : 'bg-[#B89C70]/25'}`} />
-
 <button
 onClick={() => { setEditOpenedFromBatchSearch(false); handleOpenModal(song); }}
-className={`p-1.5 rounded-full transition active:scale-95 flex items-center justify-center ${
-                                   isDark
-                                     ? 'text-neutral-300 hover:text-white hover:bg-white/5'
-                                     : 'text-[#6B655A] hover:text-[#2C2A28] hover:bg-black/5'
-                                 }`}
-title="곡 수정"
+className={`flex items-center gap-1 px-3 min-h-[36px] rounded-xl border text-xs font-bold transition active:scale-95 ${subCardBg}`}
 >
-<Edit3 className="w-4 h-4" />
+<Edit3 className="w-3.5 h-3.5" />
+<span>수정</span>
 </button>
-<span className={`w-px h-4 mx-0.5 ${isDark ? 'bg-[#4A3D22]/50' : 'bg-[#B89C70]/25'}`} />
 <button
 onClick={() => handleDeleteSong(song.id)}
-className={`p-1.5 rounded-full transition active:scale-95 flex items-center justify-center opacity-80 hover:opacity-100 ${
-                                   isDark
-                                     ? 'text-[#E5A1A1] hover:bg-[#592626]/50'
-                                     : 'text-[#9E4E4E] hover:bg-[#F2D7D4]'
-                                 }`}
-title="곡 삭제"
+className={`flex items-center gap-1 px-3 min-h-[36px] rounded-xl border text-xs font-bold transition active:scale-95 ${isDark ? 'bg-[#2F2C29] border-[#592626] text-[#E5A1A1]' : 'bg-[#F8EAE8] border-[#ECCBC9] text-[#9E4E4E]'}`}
 >
-<Trash2 className="w-4 h-4" />
+<Trash2 className="w-3.5 h-3.5" />
+<span>삭제</span>
 </button>
-</div>
+</>
 )}
 </div>
+)}
 </div>
 
                         {/* 가사 패널 */}
@@ -4095,9 +4063,10 @@ className={`flex-1 py-2.5 rounded-xl font-bold text-xs ${subCardBg}`}
 type="button"
 disabled={isProcessing}
 onClick={handleBatchImportEvernote}
-className={`flex-1 py-2.5 ${goldAccentBtn} disabled:opacity-50 rounded-xl font-bold text-xs text-white shadow-xs`}
+className={`pt-morph ${isProcessing ? 'pt-morph-busy' : 'flex-1'} py-2.5 ${goldAccentBtn} rounded-xl font-bold text-xs text-white shadow-xs`}
+aria-busy={isProcessing}
 >
-                {isProcessing ? '자동 등록 및 보관소 매칭 중...' : '콘티 곡으로 한 번에 생성'}
+                {isProcessing ? <span className="pt-spinner" aria-label="처리 중" /> : '콘티 곡으로 한 번에 생성'}
 </button>
 </div>
 </div>
@@ -4705,9 +4674,10 @@ className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition ${subCardBg}`}
 <button
 type="submit"
 disabled={isProcessing}
-className={`flex-1 py-2.5 ${goldAccentBtn} disabled:opacity-50 rounded-xl font-bold text-xs text-white shadow-xs`}
+className={`pt-morph ${isProcessing ? 'pt-morph-busy' : 'flex-1'} py-2.5 ${goldAccentBtn} rounded-xl font-bold text-xs text-white shadow-xs`}
+aria-busy={isProcessing}
 >
-{isProcessing ? '처리 중...' : editingSongId ? '수정 완료' : '콘티에 추가'}
+{isProcessing ? <span className="pt-spinner" aria-label="처리 중" /> : editingSongId ? '수정 완료' : '콘티에 추가'}
 </button>
 </div>
 </form>
