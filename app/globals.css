@@ -26,3 +26,45 @@ textarea,
 select {
   font-size: 16px !important;
 }
+
+/* 🌟 목록이 한 번에 뜨지 않고 차례로 올라오는 스태거링 (처음 나타날 때만 재생, transform/opacity만 사용) */
+@keyframes pt-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.pt-rise {
+  animation: pt-rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-rise { animation: none; }
+}
+
+/* 🌟 Morph: 등록/저장 버튼이 누르는 순간 원형 스피너로 변함 (width/border-radius 전환) */
+.pt-morph {
+  height: 40px;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.25s ease, flex-grow 0.25s ease;
+}
+.pt-morph-busy {
+  flex: 0 0 40px;
+  width: 40px;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  pointer-events: none;
+}
+.pt-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 9999px;
+  animation: pt-spin 0.7s linear infinite;
+}
+@keyframes pt-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pt-morph { transition: none; }
+  .pt-spinner { animation-duration: 1.4s; }
+}
