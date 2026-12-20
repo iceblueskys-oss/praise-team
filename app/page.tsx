@@ -3204,7 +3204,7 @@ title="설정 및 관리"
 {activeTab === 'conti' && (
 <div className={isWide ? 'grid grid-cols-[minmax(300px,360px)_minmax(0,1fr)] gap-5 items-start' : ''}>
 {(viewLevel === 'home' || isWide) && (
-<div className={`space-y-4 ${isWide ? 'max-h-[calc(100dvh-9.5rem)] overflow-y-auto p-1.5 -m-1.5 pb-3' : ''}`}>
+<div className={`space-y-4 ${isWide ? 'max-h-[calc(100dvh-9.5rem)] overflow-y-auto rounded-3xl border p-3 ' + (isDark ? 'bg-[#1E1C1A] border-[#38342F]' : 'bg-[#EFEBE1]/80 border-[#E2DDD2]') : ''}`}>
 <div className={`rounded-3xl border p-4 space-y-3 ${cardBgClass}`}>
 <div
 role="button"
@@ -3387,7 +3387,7 @@ className={`p-3.5 rounded-2xl border transition active:scale-[0.99] cursor-point
 
         {/* 콘티 상세 곡 목록 */}
 {(viewLevel === 'detail' || isWide) && currentConti && (
-<div className="space-y-3.5 min-w-0">
+<div className={`space-y-3.5 min-w-0 ${isWide ? 'rounded-3xl border p-4 ' + (isDark ? 'bg-[#201E1C] border-[#38342F]' : 'bg-[#FFFDF9] border-[#E8E3D8] shadow-[0_4px_20px_rgba(160,145,120,0.08)]') : ''}`}>
 <div className="flex items-center justify-between px-1 flex-wrap gap-2">
 <button
 onClick={() => setViewLevel('home')}
