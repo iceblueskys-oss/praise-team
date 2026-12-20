@@ -348,11 +348,11 @@ const [showContiMore, setShowContiMore] = useState(false);
 const [showViewerMore, setShowViewerMore] = useState(false);
 
 const [viewLevel, setViewLevel] = useState<'home' | 'detail'>('home');
-// 🌟 아이패드(가로 700px 이상): 왼쪽 콘티 목록 + 오른쪽 상세를 나란히 보여주는 분할 화면
+// 🌟 아이패드(가로 700px 이상, 세로 600px 이상 — 폰 가로 모드는 제외): 왼쪽 콘티 목록 + 오른쪽 상세를 나란히 보여주는 분할 화면
 const [isWide, setIsWide] = useState(false);
 useEffect(() => {
   if (typeof window === 'undefined' || !window.matchMedia) return;
-  const mq = window.matchMedia('(min-width: 700px)');
+  const mq = window.matchMedia('(min-width: 700px) and (min-height: 600px)');
   const update = () => setIsWide(mq.matches);
   update();
   if (mq.addEventListener) mq.addEventListener('change', update);
