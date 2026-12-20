@@ -3161,7 +3161,7 @@ const googleSearchSheetUrl = `https://www.google.com/search?tbm=isch&q=${encodeU
 // sm:p-6의 padding-bottom(24px)이 pb-32(128px)를 덮어써서 목록 맨 아래 항목이 하단 탭바 뒤에 깔려
 // 클릭이 안 되는 문제가 있었음. 좌우/상단은 shorthand로, 하단만 별도 pb-*로 분리해서 절대 덮어써지지 않게 함.
 return (
-<div className={`min-h-[100dvh] transition-colors duration-200 pt-[max(env(safe-area-inset-top),20px)] px-4 sm:px-6 pb-36 sm:pb-40 w-full max-w-[100vw] overflow-x-hidden ${bgClass}`}>
+<div className={`min-h-[100dvh] transition-colors duration-200 pt-[calc(max(env(safe-area-inset-top),20px)+20px)] px-4 sm:px-6 pb-36 sm:pb-40 w-full max-w-[100vw] overflow-x-hidden ${bgClass}`}>
 <div className={`mx-auto space-y-4 w-full ${isWide ? (activeTab === 'conti' ? 'max-w-6xl' : 'max-w-3xl') : 'max-w-xl'}`}>
         
 <header className="flex items-center justify-between gap-2 px-1 pt-1">
@@ -5002,8 +5002,8 @@ className={`flex-1 py-2.5 ${goldAccentBtn} rounded-xl font-bold text-xs text-whi
 
       {/* 모달: 앱 설정 */}
 {isSettingsModalOpen && (
-<div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-md p-0 sm:p-4">
-<div className={`rounded-t-3xl sm:rounded-3xl w-full max-w-sm p-5 shadow-2xl border ${cardBgClass}`}>
+<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
+<div className={`rounded-3xl w-full max-w-sm p-5 shadow-2xl border max-h-[85dvh] overflow-y-auto ${cardBgClass}`}>
 <div className={`flex items-center justify-between pb-3 border-b ${isDark ? 'border-[#38342F]' : 'border-[#E8E3D8]'}`}>
 <h2 className={`text-base font-bold flex items-center gap-2 ${textTitleClass}`}>
 <SlidersHorizontal className="w-4 h-4 text-[#B89C70]" />
