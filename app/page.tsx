@@ -3204,7 +3204,7 @@ title="설정 및 관리"
 {activeTab === 'conti' && (
 <div className={isWide ? 'grid grid-cols-[minmax(300px,360px)_minmax(0,1fr)] gap-5 items-start' : ''}>
 {(viewLevel === 'home' || isWide) && (
-<div className={`space-y-4 ${isWide ? 'max-h-[calc(100dvh-9.5rem)] overflow-y-auto pr-1 pb-2' : ''}`}>
+<div className={`space-y-4 ${isWide ? 'max-h-[calc(100dvh-9.5rem)] overflow-y-auto p-1.5 -m-1.5 pb-3' : ''}`}>
 <div className={`rounded-3xl border p-4 space-y-3 ${cardBgClass}`}>
 <div
 role="button"
